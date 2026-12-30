@@ -64,20 +64,32 @@ export function createSparkleMaterial(timeUniform, burstUniform) {
    Płatki: materiał PBR z dysplacją wierzchołków (delikatne falowanie
    powierzchni pod wpływem wiatru) i połyskiem jedwabiu.
    ------------------------------------------------------------------ */
-export function createPetalMaterial(timeUniform, windUniform) {
-  const material = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.5,
-    metalness: 0.0,
-    sheen: 0.85,
-    sheenRoughness: 0.46,
-    sheenColor: new THREE.Color("#ff5f9c"),
-    clearcoat: 0.1,
-    clearcoatRoughness: 0.55,
-    envMapIntensity: 0.72,
-    side: THREE.DoubleSide,
-  });
+export function createPetalMaterial(timeUniform, windUniform, lowPower = false) {
+  // Na telefonie zwykły materiał PBR zamiast kosztownego physical (sheen, clearcoat).
+  const material = lowPower
+    ? new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.52,
+        metalness: 0.0,
+        envMapIntensity: 0.72,
+        emissive: new THREE.Color("#3a0718"),
+        emissiveIntensity: 0.35,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.5,
+        metalness: 0.0,
+        sheen: 0.85,
+        sheenRoughness: 0.46,
+        sheenColor: new THREE.Color("#ff5f9c"),
+        clearcoat: 0.1,
+        clearcoatRoughness: 0.55,
+        envMapIntensity: 0.72,
+        side: THREE.DoubleSide,
+      });
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
@@ -99,7 +111,7 @@ export function createPetalMaterial(timeUniform, windUniform) {
         transformed += normalize(objectNormal) * displacement * (0.45 + uWind);`
       );
   };
-  material.customProgramCacheKey = () => "rose-petal-displacement-v2";
+  material.customProgramCacheKey = () => (lowPower ? "rose-petal-displacement-v2-lite" : "rose-petal-displacement-v2");
 
   return material;
 }

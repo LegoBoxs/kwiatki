@@ -8,7 +8,7 @@ import { mulberry32, randRange } from "./utils.js";
  * „przechodzi” promień światła. Gradient gęstości tłumi mgłę pod kątem
  * (slope masking), dzięki czemu światło nie jest płaskim kołem.
  */
-export function createRaymarchBackdrop(timeUniform, burstUniform) {
+export function createRaymarchBackdrop(timeUniform, burstUniform, steps = 20) {
   const geometry = new THREE.PlaneGeometry(48, 27, 1, 1);
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -62,9 +62,9 @@ export function createRaymarchBackdrop(timeUniform, burstUniform) {
         vec2 q = p - vec2(0.0, 0.012);
         vec2 drift = vec2(sin(uTime * 0.11), cos(uTime * 0.09)) * 0.028;
 
-        // Ray Marching: 20 kroków przez miękką objętość.
+        // Ray Marching przez miękką objętość (liczba kroków zależna od urządzenia).
         vec3 acc = vec3(0.0);
-        const int STEPS = 20;
+        const int STEPS = ${steps};
         for (int i = 0; i < STEPS; i++) {
           float fi = float(i) / float(STEPS - 1);
           float z = fi * 1.55;

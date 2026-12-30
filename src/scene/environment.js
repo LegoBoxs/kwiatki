@@ -67,7 +67,7 @@ export function createEnvironment(renderer) {
  * Oświetlenie sceny: ciepły klucz z miękkim cieniem, różowe kontry
  * i chłodne, dyskretne wypełnienie.
  */
-export function createLights(scene) {
+export function createLights(scene, { shadows = true, shadowSize = 1536 } = {}) {
   const lights = {};
 
   const hemi = new THREE.HemisphereLight(0xffd6e4, 0x19030a, 0.26);
@@ -77,8 +77,8 @@ export function createLights(scene) {
   const key = new THREE.SpotLight(0xffe2ea, 155, 28, 0.52, 0.88, 1.65);
   key.position.set(3.6, 5.8, 6.8);
   key.target.position.set(0.0, 0.55, 0.1);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1536, 1536);
+  key.castShadow = shadows;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.camera.near = 2.5;
   key.shadow.camera.far = 22;
   key.shadow.focus = 1;

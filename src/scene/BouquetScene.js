@@ -143,6 +143,21 @@ export class BouquetScene {
   }
 
   initRenderer() {
+    // Telefony i słabsze komputery dostają lżejszą wersję sceny:
+    // niższą rozdzielczość rysowania, bez głębi ostrości i bez cieni.
+    const ua = navigator.userAgent || "";
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    this.isMobile = coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || Math.min(window.innerWidth, window.innerHeight) < 560;
+    const cores = navigator.hardwareConcurrency || 8;
+    const memory = navigator.deviceMemory || 8;
+    this.lowPower = this.isMobile || cores <= 4 || memory <= 4;
+    this.maxPixelRatio = this.isMobile ? 1.0 : this.lowPower ? 1.15 : 1.75;
+    // Skala jakości spada automatycznie, gdy klatki są zbyt wolne.
+    this.qualityScale = this.isMobile ? 0.85 : 1;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio) * this.qualityScale;
+    this.frameTimeAvg = 1 / 60;
+    this.frameCount = 0;
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: false,
@@ -153,15 +168,9 @@ export class BouquetScene {
     this.renderer.setClearColor(0x050104, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    const cores = navigator.hardwareConcurrency || 8;
-    const memory = navigator.deviceMemory || 8;
-    this.lowPower = cores <= 4 || memory <= 4;
-    const nativeDpr = window.devicePixelRatio || 1;
-    this.pixelRatio = Math.min(nativeDpr, this.lowPower ? 1.15 : 1.75);
   }
 
   initScene() {
@@ -175,10 +184,10 @@ export class BouquetScene {
     this.scene.environmentIntensity = 0.6;
 
     // Oświetlenie i miękki cień.
-    this.lights = createLights(this.scene);
+    this.lights = createLights(this.scene, { shadows: !this.isMobile, shadowSize: this.isMobile ? 512 : 1536 });
 
     // Wspólne uniformy.
-    this.petalMaterial = createPetalMaterial(this.timeUniform, this.windUniform);
+    this.petalMaterial = createPetalMaterial(this.timeUniform, this.windUniform, this.lowPower);
     this.sparkleMaterial = createSparkleMaterial(this.timeUniform, this.burstUniform);
     this.sparkleMaterial.uniforms.uPixelRatio.value = this.pixelRatio;
     this.floatingPetalMaterial = createFloatingPetalMaterial();
@@ -214,7 +223,7 @@ export class BouquetScene {
         kind: def.kind,
         scale: def.scale,
         sparkleMaterial: this.sparkleMaterial,
-        sparkleCount: def.sparkles,
+        sparkleCount: Math.round(def.sparkles * (this.lowPower ? 0.55 : 1)),
         petalMaterial: this.petalMaterial,
         petalLift: def.lift,
       });
@@ -246,16 +255,16 @@ export class BouquetScene {
     this.ribbon.tagBaseRotZ = this.ribbon.tag.rotation.z;
     this.ribbon.ribbons.forEach((mesh) => this.clickables.push(mesh));
 
-    // Tło: ray marching + smugi światła.
-    this.backdrop = createRaymarchBackdrop(this.timeUniform, this.burstUniform);
+    // Tło: ray marching + smugi światła. Na telefonie mniej kroków.
+    this.backdrop = createRaymarchBackdrop(this.timeUniform, this.burstUniform, this.lowPower ? 7 : 20);
     this.scene.add(this.backdrop.mesh);
     this.shafts = createLightShafts(this.timeUniform);
     this.scene.add(this.shafts);
 
     // Płatki i pyłki.
-    this.floatingPetals = createFloatingPetals(this.floatingPetalMaterial, 28);
+    this.floatingPetals = createFloatingPetals(this.floatingPetalMaterial, this.lowPower ? 14 : 28);
     this.scene.add(this.floatingPetals.mesh);
-    this.dust = createDust(this.timeUniform, this.pixelRatio, 300);
+    this.dust = createDust(this.timeUniform, this.pixelRatio, this.lowPower ? 130 : 300);
     this.scene.add(this.dust.points);
   }
 
@@ -280,9 +289,11 @@ export class BouquetScene {
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.52, 0.68, 0.7);
     this.composer.addPass(this.bloomPass);
 
-    // Wygładzanie krawędzi (FXAA).
-    this.fxaaPass = new ShaderPass(FXAAShader);
-    this.composer.addPass(this.fxaaPass);
+    // Wygładzanie krawędzi (FXAA). Na telefonie zbędne – dodaje tylko koszt.
+    if (!this.lowPower) {
+      this.fxaaPass = new ShaderPass(FXAAShader);
+      this.composer.addPass(this.fxaaPass);
+    }
 
     // Ostateczna korekta barw, winieta, ziarno.
     this.gradePass = new ShaderPass(FINAL_GRADE_SHADER);
@@ -298,7 +309,7 @@ export class BouquetScene {
     const height = window.innerHeight;
     const aspect = width / height;
 
-    const refreshedDpr = Math.min(window.devicePixelRatio || 1, this.lowPower ? 1.15 : 1.75);
+    const refreshedDpr = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio) * this.qualityScale;
     if (Math.abs(refreshedDpr - this.pixelRatio) > 0.001) {
       this.pixelRatio = refreshedDpr;
       this.renderer.setPixelRatio(this.pixelRatio);
@@ -335,7 +346,9 @@ export class BouquetScene {
 
     this.backdrop.material.uniforms.uAspect.value = aspect;
     this.gradePass.uniforms.uResolution.value.set(width * this.pixelRatio, height * this.pixelRatio);
-    this.fxaaPass.material.uniforms.resolution.value.set(1 / (width * this.pixelRatio), 1 / (height * this.pixelRatio));
+    if (this.fxaaPass) {
+      this.fxaaPass.material.uniforms.resolution.value.set(1 / (width * this.pixelRatio), 1 / (height * this.pixelRatio));
+    }
   }
 
   bindEvents() {
@@ -429,6 +442,18 @@ export class BouquetScene {
     let dt = this.lastFrame ? now - this.lastFrame : 1 / 60;
     this.lastFrame = now;
     dt = Math.min(dt, 0.05);
+
+    // Adaptacyjna jakość: jeśli średnio trzymamy mniej niż ~36 kl./s,
+    // obniżamy rozdzielczość rysowania (maksymalnie do 0,55).
+    this.frameTimeAvg += (dt - this.frameTimeAvg) * 0.05;
+    this.frameCount++;
+    if (this.frameCount > 45) {
+      this.frameCount = 0;
+      if (this.frameTimeAvg > 1 / 36 && this.qualityScale > 0.56) {
+        this.qualityScale = Math.max(0.55, this.qualityScale - 0.15);
+        this.resize();
+      }
+    }
 
     const t = now - this.sceneStartTime;
     this.timeUniform.value = t;

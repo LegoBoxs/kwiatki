@@ -1050,6 +1050,21 @@ body.is-ready .bottom-ui {
 
   .topbar::before { inset: 0 0 -18px 0; }
 
+  /* Telefon: bez drogiego rozmywania warstw nad animowaną sceną. */
+  .topnav button,
+  .letter-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .topnav button { background: rgba(18, 5, 11, 0.62); }
+  .letter-backdrop {
+    background:
+      radial-gradient(ellipse 55% 55% at 50% 44%, rgba(100, 20, 48, 0.5), transparent 72%),
+      rgba(3, 1, 2, 0.93);
+  }
+  .backdrop__glow { filter: none; animation: none; }
+  .backdrop__grain { display: none; }
+
   .bottom-ui {
     padding: 54px 12px max(13px, env(safe-area-inset-bottom));
   }
